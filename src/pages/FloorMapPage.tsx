@@ -26,6 +26,18 @@ function placement(locations: FloorTable[]): LayoutRect | null {
   return null
 }
 
+function locationCode(table: FloorTable, prefix: string, zone: FloorTable[]) {
+  if (table.label.toUpperCase().startsWith(prefix + '-')) return table.label
+  const legacyPrefix = { table: 'T', garden: 'G', room: 'R' }[table.type]
+  const legacy = table.label.match(new RegExp('^' + legacyPrefix + '-(\\d{2})$', 'i'))
+  if (legacy) {
+    const suffix = table.type === 'room' ? String(100 + Number(legacy[1])) : legacy[1]
+    const code = prefix + '-' + suffix
+    if (!zone.some(other => other.id !== table.id && other.label.toUpperCase() === code)) return code
+  }
+  return prefix + ' · ' + table.label
+}
+
 export default function FloorMapPage() {
   const { data, cashier, startOrder, notify, setFloorLayoutDirty } = usePosStore()
   const [zoneId, selectZone] = useState<number | null>(null)
@@ -142,7 +154,7 @@ export default function FloorMapPage() {
       {!editing&&<button className="secondary h-9" onClick={()=>setReservations(true)}>Reservations &amp; Waitlist</button>}
       {editing && <div className="flex items-center gap-2">
         <button className="secondary h-9" disabled={busy} onClick={() => setAdding(true)}><Plus size={16} /> Add Tables / Rooms</button>
-        <button className="secondary h-9 border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700" disabled={busy} onClick={discard}><X size={16}/> Cancel / Discard (Esc)</button>
+        <button className="secondary h-9 border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700" disabled={busy} onClick={discard}><X size={16}/> Cancel (Esc)</button>
         <button className="primary h-9" disabled={busy || !draftRows.length} onClick={() => void save()}><Save size={16} /> Save Layout</button>
       </div>}
     </div>
@@ -170,7 +182,6 @@ export default function FloorMapPage() {
         </div>
         <button className="primary h-9 shrink-0 whitespace-nowrap px-4" onClick={() => startOrder('parcel')}><Plus size={17} /> Quick Takeaway <kbd className="rounded bg-white/20 px-1.5 text-[11px]">F1</kbd></button>
       </div>
-      {editing && <p className="border-b bg-teal-50 px-6 py-2.5 text-xs text-teal-900">Drag to move or use the corner to resize. Arrow keys move the focused card. Hold Shift to resize.</p>}
       {zones.map(zone => {
         const rows = locations.filter(table => table.zone_id === zone.id)
         const extent = editing ? 140 : 32
@@ -186,7 +197,7 @@ export default function FloorMapPage() {
               minHeight: Math.max(editing ? 420 : 200, ...rows.map(row => row.y_pos + row.height + extent)),
               minWidth: Math.max(0, ...rows.map(row => row.x_pos + row.width + extent)),
             }}>
-              {rows.map(table => <LocationCard key={table.id + (editing ? '-edit' : '-live')} location={table} appearance={appearance} order={activeOrders.get(table.id)}
+              {rows.map(table => <LocationCard key={table.id + (editing ? '-edit' : '-live')} location={table} appearance={appearance} code={locationCode(table, appearance.prefix, rows)} order={activeOrders.get(table.id)}
                 editing={editing} disabled={busy} now={clock} currency={data.settings.currency_symbol}
                 onClick={() => table.status === 'vacant' && !activeOrders.has(table.id)
                   ? startOrder(table.type === 'room' ? 'room' : 'dinein', table.id,data.seated.find(row=>row.table_id===table.id))

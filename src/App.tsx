@@ -84,11 +84,11 @@ function PosApp() {
   return <>
     {!expired && (cashier ? <AppShell license={startup.license} activate={() => setActivation(true)}>{Page ? <Page key={route === 'billing' ? billingSession : route} /> : <SettingsPage license={startup.license} openLicense={() => setActivation(true)} />}</AppShell>
       : <><PinLogin openSetup={openSetup} disabled={startup.onboarding} /><button className="secondary fixed right-5 top-5" onClick={() => setActivation(true)}>
-        {startup.license.mode === 'trial' ? `7-Day Full Trial · ${startup.license.daysLeft} days left` : 'License Active'}</button></>)}
+        {startup.license.mode === 'trial' ? '7-Day Trial' : 'License Active'}</button></>)}
     {expired && <div className="grid h-screen place-items-center bg-slate-50"><div className="panel space-y-4 p-8">
       <h1>ServeX POS</h1><p className="subtitle">Activate ServeX to open the till.</p>
       <button className="primary" onClick={() => setActivation(true)}>Activate ServeX</button>
-      <button className="secondary block" onClick={openSetup}>First-Time Restaurant Setup / Restore Backup</button>
+      <button className="secondary block" onClick={openSetup}>Setup / Restore</button>
     </div></div>}
     {verifySetup && <SetupAccess close={() => setVerifySetup(false)} authorized={value => { setVerifySetup(false); setProfile(value) }} />}
     {!expired && cashier && <PrintPreview />}

@@ -173,7 +173,7 @@ export default function ReportsPage() {
     } catch (cause) { notify((cause as Error).message, true) } finally { setAuditBusy(false) }
   }
   return <div className="workspace tabular-nums">
-    <div className="flex items-end justify-between gap-4"><div><h1>Reports &amp; Z-Close</h1><p className="subtitle">Sales, cash reconciliation, and sensitive activity.</p></div></div>
+    <h1>Reports</h1>
     <div className="flex flex-wrap gap-2">
       <button className={tab === 'analytics' ? 'primary' : 'secondary'} onClick={() => setTab('analytics')}><BarChart3 size={16} /> Analytics</button>
       <button className={tab === 'expenses' ? 'primary' : 'secondary'} onClick={()=>setTab('expenses')}>Expenses / Petty Cash</button>

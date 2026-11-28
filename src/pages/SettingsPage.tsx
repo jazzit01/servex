@@ -122,7 +122,7 @@ export default function SettingsPage({ license, openLicense }: { license: Licens
   const [tab, setTab] = useState<typeof tabs[number]['id'] | 'license'>('profile')
   const allowed = cashier?.role === 'admin' ? tabs : tabs.slice(0, 1)
   return <div className="mx-auto max-w-5xl space-y-5">
-    <div><h1>Settings</h1><p className="subtitle">Customize the restaurant, manage staff and locations, and protect your local data.</p></div>
+    <h1>Settings</h1>
     <nav aria-label="Settings sections" className="flex flex-wrap gap-2 border-b pb-3">
       {allowed.map(({ id, label, icon: Icon }) => <button className={`secondary ${tab === id ? 'border-teal-300 bg-teal-50 text-teal-800' : ''}`}
         key={id} aria-pressed={tab === id} onClick={() => setTab(id)}><Icon size={16} />{label}</button>)}

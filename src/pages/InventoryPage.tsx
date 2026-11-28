@@ -41,10 +41,10 @@ export default function InventoryPage(){
   const [chosen,setChosen]=useState(0)
   const [recipe,setRecipe]=useState(0)
   const [busy,setBusy]=useState(false)
-  if(cashier?.role==='cashier')return <div className="workspace"><h1>Inventory &amp; Recipes</h1><p>Manager access is required.</p><button className="secondary" onClick={()=>navigate('floor')}>Back to Floors</button></div>
+  if(cashier?.role==='cashier')return <div className="workspace"><h1>Inventory</h1><p>Manager access is required.</p><button className="secondary" onClick={()=>navigate('floor')}>Back to Floors</button></div>
   const row=edit==='new'?null:edit
   return <div className="workspace">
-    <header className="flex items-end justify-between"><div><button className="secondary" onClick={()=>navigate('floor')}><ArrowLeft size={16}/>Back to Floors</button><h1 className="mt-2">Inventory &amp; Recipes</h1></div><button className="primary" onClick={()=>setEdit('new')}><Boxes size={16}/>Add Ingredient</button></header>
+    <header className="flex items-end justify-between"><div><button className="secondary" onClick={()=>navigate('floor')}><ArrowLeft size={16}/>Back to Floors</button><h1 className="mt-2">Inventory</h1></div><button className="primary" onClick={()=>setEdit('new')}><Boxes size={16}/>Add Ingredient</button></header>
     <section className="panel flex items-end gap-3 p-4"><Field label="Menu item recipe"><select className="field" value={chosen} onChange={e=>setChosen(Number(e.target.value))}><option value={0}>Choose menu item</option>
       {data?.menu.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></Field>
       <button className="secondary" disabled={!chosen} onClick={()=>setRecipe(chosen)}><Soup size={16}/>Recipe Builder</button>

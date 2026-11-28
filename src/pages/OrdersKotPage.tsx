@@ -55,7 +55,7 @@ export default function OrdersKotPage() {
   }
 
   return <div className="workspace">
-    <div><h1>Orders &amp; KOT</h1><p className="subtitle">Track kitchen tickets and look up paid bills.</p></div>
+    <h1>Orders &amp; KOT</h1>
     <nav className="flex gap-2" aria-label="Order views">
       <button className={tab === 'kitchen' ? 'primary' : 'secondary'} onClick={() => setTab('kitchen')}><ChefHat size={16} /> Kitchen Queue</button>
       <button className={tab === 'past' ? 'primary' : 'secondary'} disabled={busy} onClick={() => { setTab('past'); void load() }}><ReceiptText size={16} /> Past Bills / Reprint</button>

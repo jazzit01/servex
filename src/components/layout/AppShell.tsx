@@ -12,10 +12,10 @@ const links = [
   { route: 'floor', label: 'Floors & Rooms', icon: LayoutGrid },
   { route: 'billing', label: 'Quick Billing', icon: Receipt },
   { route: 'orders', label: 'Orders & KOT', icon: ChefHat },
-  { route: 'menu', label: 'Menu Manager', icon: UtensilsCrossed },
-  { route: 'crm', label: 'Customers & Loyalty', icon: Users },
-  { route: 'inventory', label: 'Inventory & Recipes', icon: Boxes },
-  { route: 'reports', label: 'Reports & Z-Close', icon: BarChart3 },
+  { route: 'menu', label: 'Menu', icon: UtensilsCrossed },
+  { route: 'crm', label: 'Customers', icon: Users },
+  { route: 'inventory', label: 'Inventory', icon: Boxes },
+  { route: 'reports', label: 'Reports', icon: BarChart3 },
   { route: 'settings', label: 'Settings', icon: Settings },
 ] as const
 
@@ -102,20 +102,20 @@ export default function AppShell({ children, license, activate }: { children: Re
           <span className="hidden whitespace-nowrap border-l pl-4 text-xs text-slate-500 2xl:inline">{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · {now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</span>
         </div>
         <div className="flex items-center gap-2">
-          <button className="secondary h-9 whitespace-nowrap px-2.5" aria-keyshortcuts="Control+/ ?" onClick={() => setHelpOpen(true)}>
-            <HelpCircle size={16}/> Help <kbd className="caption">?</kbd>
+          <button className="secondary h-9 whitespace-nowrap px-2.5" title="Help (?)" aria-keyshortcuts="Control+/ ?" onClick={() => setHelpOpen(true)}>
+            <HelpCircle size={16}/> Help
           </button>
           <button className="secondary h-9 px-2.5" title="Smart Calculator (F9)" aria-label="Open Smart Calculator" aria-keyshortcuts="F9"
             onClick={() => setCalculator(true)} disabled={calculator}><Calculator size={17}/></button>
           <button className="secondary h-9 whitespace-nowrap" onClick={()=>setPalette(true)}><Search size={16}/>Commands <kbd className="caption">Ctrl+K</kbd></button>
-          <button className="secondary h-9 whitespace-nowrap" onClick={()=>void window.servexApi.openCustomerDisplay().catch(error=>usePosStore.getState().notify(error.message,true))}><Monitor size={16}/>Customer Screen</button>
+          <button className="secondary h-9 whitespace-nowrap" onClick={()=>void window.servexApi.openCustomerDisplay().catch(error=>usePosStore.getState().notify(error.message,true))}><Monitor size={16}/>2nd Screen</button>
           <button className="secondary h-9 px-2.5" aria-label={dark?'Switch to light mode':'Switch to dark mode'} onClick={()=>void enterpriseAction({type:'preferences',theme:dark?'light':'dark'})}>{dark?<Sun size={16}/>:<Moon size={16}/>}</button>
           <button className="secondary h-9 px-2.5" aria-label={data?.settings.sound_enabled?'Mute sounds':'Unmute sounds'} onClick={()=>void enterpriseAction({type:'preferences',sound:!data?.settings.sound_enabled})}>
             {data?.settings.sound_enabled?<Volume2 size={16}/>:<VolumeX size={16}/>}</button>
           <button className="whitespace-nowrap rounded-lg bg-teal-50 px-2.5 py-2 text-xs font-semibold text-teal-800" onClick={activate}>
-            {license.mode === 'trial' ? `7-Day Full Trial · ${license.daysLeft} days left` : 'License Active'}
+            {license.mode === 'trial' ? '7-Day Trial' : 'License Active'}
           </button>
-          <span className="flex items-center gap-2 rounded-lg border bg-slate-50 px-3 py-2 text-xs font-semibold"><UserRound size={15} /> {cashier?.name} <span className="capitalize text-slate-500">{cashier?.role}</span></span>
+          <span className="flex items-center gap-2 rounded-lg border bg-slate-50 px-3 py-2 text-xs font-semibold"><UserRound size={15} /> {cashier?.name}{cashier && cashier.name.trim().toLowerCase() !== cashier.role && <span className="capitalize text-slate-500">{cashier.role}</span>}</span>
           {route !== 'floor' && <button className="primary hidden h-9 2xl:inline-flex" onClick={() => startOrder('parcel')}><Plus size={17} /> New Takeaway <kbd className="rounded bg-white/20 px-1.5 py-0.5 text-[11px]">F1</kbd></button>}
         </div>
       </header>

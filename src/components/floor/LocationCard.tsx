@@ -1,17 +1,37 @@
 import { useState, useRef, type PointerEvent } from 'react'
-import { BedDouble, Clock3, MoveDiagonal2, Trees, Users, Utensils } from 'lucide-react'
+import { BedDouble, MoveDiagonal2 } from 'lucide-react'
 import { editRect, GRID } from '../../types/floorLayout'
 import type { zoneAppearance } from './zoneAppearance'
 import type { FloorTable, LayoutRect, Order } from '../../types/pos'
 
 export const statusVisuals = {
-  vacant: { title: 'Vacant', label: 'Available', dot: 'bg-slate-200', card: 'border-slate-300' },
-  occupied: { title: 'Occupied', label: 'Occupied', dot: 'bg-amber-500', card: 'border-amber-500' },
-  billed: { title: 'Bill Printed', label: 'Bill Printed', dot: 'bg-emerald-500', card: 'border-emerald-500' },
-  cleaning: { title: 'Cleaning', label: 'Needs Cleaning', dot: 'bg-rose-400', card: 'border-rose-400' },
+  vacant: { title: 'Vacant', dot: 'bg-green-500', edge: 'border-slate-300' },
+  occupied: { title: 'Occupied', dot: 'bg-amber-500', edge: 'border-amber-500' },
+  billed: { title: 'Bill Printed', dot: 'bg-emerald-700', edge: 'border-emerald-500' },
+  cleaning: { title: 'Cleaning', dot: 'bg-rose-400', edge: 'border-rose-400' },
 } as const
 
-const typeIcons = { table: Utensils, garden: Trees, room: BedDouble }
+const silhouettes = {
+  bistro: 'inset-y-1 inset-x-2 rounded-full',
+  dining: 'inset-1.5 rounded-2xl',
+  banquet: 'inset-y-2 inset-x-0.5 rounded-xl',
+  suite: 'inset-0.5 rounded-lg',
+} as const
+
+function ChairMarks({ shape }: { shape: keyof typeof silhouettes }) {
+  const chair = 'shrink-0 border border-current bg-white/80 dark:bg-slate-900'
+  if (shape === 'suite') return null
+  return <span aria-hidden className="pointer-events-none absolute inset-0 text-slate-300 dark:text-slate-500">
+    {(shape === 'bistro' || shape === 'dining') && <>
+      <span className={`absolute left-0 top-1/2 h-8 w-3 -translate-y-1/2 rounded-l-full ${chair}`}/>
+      <span className={`absolute right-0 top-1/2 h-8 w-3 -translate-y-1/2 rounded-r-full ${chair}`}/>
+    </>}
+    {shape !== 'bistro' && (['top-0', 'bottom-0'] as const).map(edge =>
+      <span key={edge} className={`absolute inset-x-[16%] flex justify-evenly ${edge}`}>
+        {(shape === 'dining' ? [0] : [0, 1, 2]).map(index => <span key={index} className={`h-3 w-5 rounded-md ${chair}`}/>)}
+      </span>)}
+  </span>
+}
 
 interface Gesture {
   pointer: number; x: number; y: number; resize: boolean
@@ -19,19 +39,21 @@ interface Gesture {
   left: number; top: number
 }
 
-export default function LocationCard({ location, appearance, order, now, currency, editing, disabled, onClick, onLayout }: {
-  location: FloorTable; appearance: ReturnType<typeof zoneAppearance>; order?: Order; now: number; currency: string; editing: boolean; disabled: boolean
+export default function LocationCard({ location, appearance, code, order, now, currency, editing, disabled, onClick, onLayout }: {
+  location: FloorTable; code: string; appearance: ReturnType<typeof zoneAppearance>; order?: Order; now: number; currency: string; editing: boolean; disabled: boolean
   onClick: () => void; onLayout: (rect: LayoutRect) => void
 }) {
   const [preview, setPreview] = useState<LayoutRect | null>(null)
   const gesture = useRef<Gesture | null>(null)
   const rect = preview ?? location
   const status = statusVisuals[location.status]
-  const TypeIcon = typeIcons[location.type]
+  const shape = location.type === 'room' || appearance.type === 'room' ? 'suite' :
+    location.capacity <= 2 ? 'bistro' : location.capacity <= 4 ? 'dining' : 'banquet'
+  const live = order && (location.status === 'occupied' || location.status === 'billed')
   const date = order && Date.parse(order.created_at.replace(' ', 'T') + (order.created_at.includes('Z') ? '' : 'Z'))
   const minutes = date && Number.isFinite(date) ? Math.max(0, Math.floor((now - date) / 60000)) : 0
   const timer = minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-  const total = order && currency + order.grand_total.toLocaleString(undefined, { maximumFractionDigits: 2 })
+  const total = live && currency + order.grand_total.toLocaleString(undefined, { maximumFractionDigits: 2 })
 
   function begin(event: PointerEvent<HTMLElement>) {
     if (!editing || disabled || event.button !== 0 || gesture.current) return
@@ -66,9 +88,9 @@ export default function LocationCard({ location, appearance, order, now, currenc
     setPreview(null)
   }
 
-  return <button type="button" disabled={disabled} title={location.label}
-    aria-label={`${location.label}, ${status.title}${editing ? '. Use arrows to move or Shift and arrows to resize' : ''}`}
-    className={`absolute flex flex-col justify-between rounded-xl border-2 bg-white py-2 pl-3 pr-2 text-left text-slate-800 shadow-sm dark:bg-slate-900 ${status.card} ${editing ? 'touch-none select-none cursor-grab active:cursor-grabbing' : 'transition hover:brightness-95 hover:shadow-md'} ${preview ? 'z-10 ring-2 ring-teal-500' : ''}`}
+  return <button type="button" disabled={disabled} title={code === location.label ? code : `${code} · ${location.label}`}
+    aria-label={`${code}, ${status.title}, ${location.capacity} seats${live ? `, ${total}, ${timer}` : ''}${editing ? '. Use arrows to move or Shift and arrows to resize' : ''}`}
+    className={`group absolute isolate grid place-items-center rounded-lg text-slate-800 tabular-nums ${editing ? 'touch-none select-none cursor-grab active:cursor-grabbing' : 'transition hover:-translate-y-px'} ${preview ? 'z-10 ring-2 ring-teal-500' : ''}`}
     style={{ left: rect.x_pos, top: rect.y_pos, width: rect.width, height: rect.height }}
     onPointerDown={begin} onPointerMove={move} onPointerUp={event => finish(event.pointerId, true)}
     onPointerCancel={event => finish(event.pointerId, false)} onLostPointerCapture={event => finish(event.pointerId, false)}
@@ -80,21 +102,19 @@ export default function LocationCard({ location, appearance, order, now, currenc
       const y = event.key === 'ArrowUp' ? -GRID : event.key === 'ArrowDown' ? GRID : 0
       onLayout(editRect(location, x, y, event.shiftKey))
     }}>
-    <span aria-hidden className={`absolute inset-y-0 left-0 w-1.5 rounded-l-[9px] ${appearance.accent}`}/>
-    <span className="flex min-w-0 items-start justify-between gap-1">
-      <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className={`flex items-center gap-1 rounded px-1 text-[10px] font-bold ${appearance.badge}`}><TypeIcon size={11}/>{appearance.prefix}</span>
-        <strong className="max-w-full truncate text-sm">{location.label}</strong>
-      </span>
-      <span className="flex shrink-0 items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums" title={`Capacity ${location.capacity}`}>
-        <Users size={12} />{location.capacity}
-      </span>
+    <ChairMarks shape={shape}/>
+    <span aria-hidden className={`pointer-events-none absolute border-2 bg-white shadow-sm group-hover:shadow-md dark:bg-slate-900 ${silhouettes[shape]} ${status.edge}`}>
+      {shape === 'suite' && <span className={`absolute inset-y-1 left-0.5 w-1 rounded-full ${appearance.accent}`}/>}
     </span>
-    {order?.customer_name && <span className="truncate text-xs font-medium" title={order.customer_name}>{order.customer_name}</span>}
-    <span className="flex min-w-0 flex-wrap items-center justify-between gap-x-1 text-xs tabular-nums">
-      {order ? <><strong className="truncate" title={total}>{total}</strong><span className="inline-flex items-center gap-1 whitespace-nowrap"><Clock3 size={12} />{timer}</span></>
-        : <span className="flex items-center gap-1 font-medium"><span className={`size-2 shrink-0 rounded-full ${status.dot}`}/>{status.label}</span>}
+    <span className={`relative z-[1] flex h-full w-full flex-col items-center justify-between py-3 ${shape === 'bistro' ? 'px-6' : 'px-4'}`}>
+      <span className="flex max-w-full items-center gap-1.5">
+        {shape === 'suite' && <BedDouble size={15} className="shrink-0" aria-hidden/>}
+        <strong className="min-w-0 truncate text-sm leading-tight">{code}</strong>
+        <span aria-hidden className={`size-2 shrink-0 rounded-full ${status.dot}`}/>
+      </span>
+      {live && <strong className="max-w-full truncate text-lg leading-none" title={total || undefined}>{total}</strong>}
+      <span className={`rounded px-1.5 text-[11px] font-semibold leading-4 ${appearance.badge}`}>{live ? timer : `${location.capacity}p`}</span>
     </span>
-    {editing && <span data-resize title="Drag to resize" className="absolute bottom-0 right-0 grid size-5 cursor-nwse-resize place-items-center rounded-tl-md bg-teal-700 text-white"><MoveDiagonal2 size={13} /></span>}
+    {editing && <span data-resize title="Drag to resize" className="absolute bottom-0 right-0 z-[2] grid size-5 cursor-nwse-resize place-items-center rounded-tl-md bg-teal-700 text-white"><MoveDiagonal2 size={13} /></span>}
   </button>
 }

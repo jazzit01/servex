@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { copyToClipboard } from '../../utils/copyToClipboard'
-import { Field } from '../ManagementControls'
 
 export default function DeviceId({ value }: { value: string }) {
+  const id = useId()
   const [feedback, setFeedback] = useState<'copied' | 'error'>()
   const timer = useRef<ReturnType<typeof setTimeout>>()
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -20,12 +20,15 @@ export default function DeviceId({ value }: { value: string }) {
     }
   }
 
-  return <div className="space-y-2 rounded-lg border bg-slate-50 p-3">
-    <Field label="Device ID"><input readOnly value={value} onFocus={event => event.currentTarget.select()}
-      className="field select-all font-mono text-lg font-semibold tracking-wide tabular-nums"/></Field>
-    <div className="flex flex-wrap items-center gap-2">
-      <button className="secondary" type="button" onClick={() => void copy()}><Copy size={15}/> Copy Device ID</button>
-      {feedback === 'copied' && <span role="status" className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800"><Check size={14}/> Copied!</span>}
+  return <div className="space-y-1.5">
+    <label htmlFor={id} className="block text-sm font-medium text-slate-700">Device ID</label>
+    <div className="flex min-w-0 items-center gap-1.5 rounded-lg border bg-slate-50 p-1.5">
+      <input id={id} readOnly value={value} onFocus={event => event.currentTarget.select()}
+        className="min-w-0 flex-1 select-all rounded bg-transparent px-2 py-1 font-mono text-sm font-semibold tabular-nums"/>
+      <button className={`secondary shrink-0 gap-1.5 px-2 py-1 text-xs ${feedback === 'copied' ? 'text-emerald-700' : ''}`}
+        type="button" aria-label="Copy Device ID" onClick={() => void copy()}>
+        {feedback === 'copied' ? <><Check size={14}/><span role="status">Copied!</span></> : <><Copy size={14}/> Copy</>}
+      </button>
     </div>
     {feedback === 'error' && <p role="alert" className="caption">Select and copy the Device ID manually.</p>}
   </div>

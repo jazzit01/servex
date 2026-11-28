@@ -13,7 +13,7 @@ export default function CrmPage(){
   const rows=useEnterprise('customers',search.trim())
   const current=edit==='new'?null:edit
   return <div className="workspace">
-    <header className="flex items-end justify-between"><div><button className="secondary" onClick={()=>navigate('floor')}><ArrowLeft size={16}/>Back to Floors</button><h1 className="mt-2">Customers &amp; Loyalty</h1></div>
+    <header className="flex items-end justify-between"><div><button className="secondary" onClick={()=>navigate('floor')}><ArrowLeft size={16}/>Back to Floors</button><h1 className="mt-2">Customers</h1></div>
       <button className="primary" onClick={()=>setEdit('new')}><Plus size={16}/>Add Customer</button></header>
     <label className="relative block max-w-sm"><Search className="absolute left-3 top-2.5" size={16}/><input className="field pl-9" aria-label="Search customers" placeholder="Name or phone" value={search} onChange={e=>setSearch(e.target.value)}/></label>
     <div className="panel overflow-auto"><table className="w-full text-left text-sm"><thead className="bg-slate-50"><tr>

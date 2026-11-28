@@ -99,7 +99,7 @@ export default function MenuAdminPage() {
   }
   function choose(id: number) { select(id); setPage(0) }
   return <div className="workspace">
-    <div><h1>Menu Manager</h1><p className="subtitle">Organize categories, update dishes, and control availability at the till.</p></div>
+    <h1>Menu</h1>
     <div className="flex items-start gap-5">
       <aside className="panel w-64 shrink-0 overflow-hidden">
         <div className="flex items-center justify-between border-b p-4"><h2>Categories</h2><span className="caption">{categories.length}</span></div>
