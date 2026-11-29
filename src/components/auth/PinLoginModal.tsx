@@ -1,3 +1,4 @@
+import { APP_NAME, PUBLISHER_NAME } from '../../constants/appInfo'
 import { useEffect, useRef, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { usePosStore } from '../../store/usePosStore'
@@ -53,6 +54,7 @@ export default function PinLogin({ openSetup, disabled }: { openSetup: () => voi
       <button className="mt-5 w-full border-t pt-4 text-sm font-semibold text-teal-800 hover:underline" type="button" disabled={busy} onClick={openSetup}>
         Setup / Restore
       </button>
+      <p className="mt-5 text-center text-xs text-slate-500">{APP_NAME} • {PUBLISHER_NAME}</p>
     </div>
   </div>
 }

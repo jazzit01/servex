@@ -1,3 +1,5 @@
+import { PUBLISHER_NAME, SUPPORT_EMAIL } from '../../constants/appInfo'
+import CopySupportEmail from '../ui/CopySupportEmail'
 import { useState } from 'react'
 import { CheckCircle2, KeyRound } from 'lucide-react'
 import DeviceId from './DeviceId'
@@ -34,6 +36,10 @@ export default function LicenseModal({ state, close, activated }: {
       </div> : <p className="text-sm text-slate-600">{state.mode === 'expired'
         ? 'Trial expired.' : `Trial · ${state.daysLeft} day${state.daysLeft === 1 ? '' : 's'} left`}</p>}
       <DeviceId value={state.machine}/>
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+        <p>Send your Device ID to <span className="select-all font-medium">{SUPPORT_EMAIL}</span> to receive your Activation Key.</p>
+        <CopySupportEmail/>
+      </div>
       {active && <button type="button" className="text-sm font-medium text-teal-800 hover:underline"
         aria-expanded={updating} disabled={busy} onClick={() => { setUpdating(!updating); setKey(''); setError('') }}>
         {updating ? 'Cancel key update' : 'Update / Transfer Key'}
@@ -47,5 +53,6 @@ export default function LicenseModal({ state, close, activated }: {
         <button className="primary" disabled={busy}><KeyRound size={16}/> Activate Offline</button>
       </div>}
     </form>
+    <p className="mt-4 border-t pt-2 text-xs text-slate-500">Licensed by {PUBLISHER_NAME}</p>
   </Modal>
 }

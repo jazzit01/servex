@@ -1,3 +1,5 @@
+import { APP_NAME, PUBLISHER_NAME, SUPPORT_EMAIL } from '../../constants/appInfo'
+import CopySupportEmail from './CopySupportEmail'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, Search } from 'lucide-react'
@@ -132,8 +134,12 @@ export default function HelpGuideModal({ close }: { close: () => void }) {
       {searching && !quickSteps.length && !screens.length && !foundShortcuts &&
         <p role="status" className="py-4 text-sm text-slate-600">No matching help topics.</p>}
     </div>
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs text-slate-500">
+      <span><strong>Support &amp; Onboarding:</strong> {PUBLISHER_NAME} • <span className="select-all">{SUPPORT_EMAIL}</span></span>
+      <CopySupportEmail/>
+    </div>
     {createPortal(<article className="shortcut-cheat-sheet">
-      <h1>ServeX POS · Keyboard Shortcuts</h1>
+      <h1>{APP_NAME} · Keyboard Shortcuts</h1>
       <ShortcutGroups matches={() => true}/>
       <p>On the floor map, bare digits also switch zones outside editable fields.</p>
     </article>, document.body)}

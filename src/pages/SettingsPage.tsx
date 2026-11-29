@@ -1,3 +1,5 @@
+import { APP_NAME, COPYRIGHT_TEXT, PUBLISHER_NAME, SUPPORT_EMAIL } from '../constants/appInfo'
+import CopySupportEmail from '../components/ui/CopySupportEmail'
 import DeviceId from '../components/licensing/DeviceId'
 import type { LicenseState } from '../types/pos'
 import EnterpriseSettings from '../components/enterprise/EnterpriseSettings'
@@ -141,5 +143,15 @@ export default function SettingsPage({ license, openLicense }: { license: Licens
       <button className="primary" onClick={openLicense}><KeyRound size={16}/> Activate / Manage License</button>
     </section> : tab === 'profile' || cashier?.role !== 'admin' ? <ProfileSettings /> :
       tab === 'staff' ? <StaffSettings /> : tab === 'floor' ? <FloorSettings /> : tab === 'enterprise' ? <EnterpriseSettings /> : tab === 'mobile' ? <MobileWaiterSettings /> : <BackupSettings />}
+    <section className="panel flex flex-wrap items-start justify-between gap-3 p-4">
+      <div className="space-y-0.5">
+        <h2>About &amp; Support</h2>
+        <p className="text-sm">{APP_NAME} · Developed by {PUBLISHER_NAME}</p>
+        <p className="caption">{COPYRIGHT_TEXT}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="select-all">{SUPPORT_EMAIL}</span><CopySupportEmail/>
+      </div>
+    </section>
   </div>
 }

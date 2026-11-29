@@ -2,7 +2,7 @@
   "name": "servex",
   "version": "1.0.0",
   "description": "Offline restaurant and lodging point of sale",
-  "author": "ServeX",
+  "author": "SparQ Tech <connect@sparqtech.in>",
   "productName": "ServeX POS",
   "private": true,
   "main": "dist-electron/electron/main.js",
@@ -41,6 +41,7 @@
     "wait-on": "^8.0.1"
   },
   "build": {
+    "copyright": "Copyright © 2026 SparQ Tech",
     "appId": "com.servex.pos",
     "directories": {"output": "release"},
     "files": ["dist/**", "dist-electron/**", "package.json", "build/license-public.pem", "!scripts/**"],
