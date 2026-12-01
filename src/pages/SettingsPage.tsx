@@ -1,10 +1,10 @@
 import { APP_NAME, COPYRIGHT_TEXT, PUBLISHER_NAME, SUPPORT_EMAIL } from '../constants/appInfo'
 import CopySupportEmail from '../components/ui/CopySupportEmail'
 import DeviceId from '../components/licensing/DeviceId'
-import type { LicenseState } from '../types/pos'
+import type { LicenseState, SystemPrinter } from '../types/pos'
 import EnterpriseSettings from '../components/enterprise/EnterpriseSettings'
-import { useState } from 'react'
-import { ArrowLeft, Building2, CloudUpload, Eye, EyeOff, ImagePlus, KeyRound, Layers, ShieldCheck, Trash2, Users } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ArrowLeft, Building2, CloudUpload, Eye, EyeOff, ImagePlus, KeyRound, Layers, Printer, ShieldCheck, Trash2, Users } from 'lucide-react'
 import { Field, Switch } from '../components/ManagementControls'
 import MobileWaiterSettings from '../components/settings/MobileWaiterSettings'
 import BackupSettings from '../components/settings/BackupSettings'
@@ -25,6 +25,20 @@ function ProfileSettings() {
   const [printPreview, setPrintPreview] = useState(Boolean(data?.settings.print_preview))
   const [autoCleaning, setAutoCleaning] = useState(Boolean(data?.settings.auto_cleaning))
   const [inclusive, setInclusive] = useState(Boolean(data?.settings.tax_inclusive))
+  const [printerName, setPrinterName] = useState(data?.settings.printer_name ?? '')
+  const [silentPrint, setSilentPrint] = useState(data?.settings.silent_print !== 0)
+  const [rollWidth, setRollWidth] = useState(data?.settings.receipt_width ?? 80)
+  const [devices, setDevices] = useState<SystemPrinter[]>([])
+  const [printerListError, setPrinterListError] = useState(false)
+  const [testing, setTesting] = useState(false)
+  useEffect(() => {
+    if (!cashier || cashier.role === 'cashier') return
+    let current = true
+    void window.servexApi.listPrinters().then(list => {
+      if (current) setDevices(list)
+    }).catch(() => { if (current) setPrinterListError(true) })
+    return () => { current = false }
+  }, [cashier?.role])
   if (!data || !cashier) return null
   const admin = cashier.role === 'admin'
   const disabled = busy || cashier.role === 'cashier'
@@ -44,7 +58,7 @@ function ProfileSettings() {
       restaurant_name: string('restaurant_name'), tagline: string('tagline') || null, phone: string('phone') || null,
       address: string('address') || null, gstin: string('gstin') || null, receipt_footer: string('receipt_footer') || null,
       currency_symbol: string('currency_symbol'), tax_rate: Number(form.get('tax_rate')), tax_inclusive: Number(inclusive), auto_cleaning: Number(autoCleaning),
-      upi_id: string('upi_id'), receipt_width: Number(form.get('receipt_width')), print_preview: Number(printPreview), printer_name: string('printer_name'),
+      upi_id: string('upi_id'), receipt_width: rollWidth, print_preview: Number(printPreview), printer_name: printerName, silent_print: Number(silentPrint),
       managerPin: string('managerPin') || undefined,
     }), 'Settings saved.')
     if (saved) {
@@ -87,12 +101,35 @@ function ProfileSettings() {
         </div>
         <div className="grid grid-cols-[1fr_120px] gap-3">
           <Field label="UPI ID"><input className="field" name="upi_id" maxLength={185} required disabled={disabled} defaultValue={settings.upi_id} /></Field>
-          <Field label="Thermal width"><select className="field" name="receipt_width" disabled={disabled} defaultValue={settings.receipt_width}>
+          <Field label="Thermal width"><select className="field" name="receipt_width" disabled={disabled} value={rollWidth} onChange={event => setRollWidth(Number(event.target.value))}>
             <option value={80}>80 mm</option><option value={58}>58 mm</option>
           </select></Field>
         </div>
-        <Field label="OS printer name (optional)"><input className="field" name="printer_name" maxLength={250} disabled={disabled}
-          defaultValue={settings.printer_name ?? ''} placeholder="System default printer" /></Field>
+        <Field label="Receipt printer"><select className="field" name="printer_name" disabled={disabled || testing}
+          value={printerName} onChange={event => { setPrinterName(event.target.value); setSilentPrint(true) }}>
+          <option value="">System Default / Ask Every Time</option>
+          {printerName && !devices.some(device => device.name === printerName) && <option value={printerName}>{printerName} (saved)</option>}
+          {devices.map(device => <option key={device.name} value={device.name}>
+            {device.displayName}{device.displayName !== device.name ? ` (${device.name})` : ''}
+          </option>)}
+        </select></Field>
+        {printerListError && <p role="status" className="caption">Could not load installed printers.</p>}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm font-medium">
+          <div className="flex items-center gap-2">
+            Silent Print (Skip Windows Dialog)
+            <Switch label="Silent Print (Skip Windows Dialog)" checked={Boolean(printerName) && silentPrint}
+              onChange={setSilentPrint} disabled={disabled || testing || !printerName}/>
+          </div>
+          <button type="button" className="secondary" disabled={disabled || testing} onClick={async () => {
+            setTesting(true)
+            try {
+              const attempt = await window.servexApi.printTestSlip({ printerName, silent: silentPrint, width: rollWidth })
+              usePosStore.getState().notify(attempt.ok ? 'Test slip sent to the printer.' : attempt.error, !attempt.ok)
+            } catch (cause) {
+              usePosStore.getState().notify((cause as Error).message, true)
+            } finally { setTesting(false) }
+          }}><Printer size={15}/> Print Test Slip</button>
+        </div>
         <div className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2 text-sm font-medium">
           Receipt Print Preview <Switch label="Receipt Print Preview" checked={printPreview} onChange={setPrintPreview} disabled={disabled} />
         </div>

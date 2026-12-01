@@ -10,7 +10,7 @@ import { publishPrint } from '../components/billing/PrintPreview'
 import { Field, MediaThumbnail, Modal } from '../components/ManagementControls'
 import { runAction, usePosStore } from '../store/usePosStore'
 import { lineAmounts, orderAmounts } from '../types/pricing'
-import type { BillEdit, CartItem, OrderItem, OrderType } from '../types/pos'
+import type { BillEdit, CartItem, OrderItem, OrderType, PrintResult } from '../types/pos'
 
 const types = { dinein: 'Dine-In', parcel: 'Takeaway / Parcel', room: 'Room Service' } as const
 
@@ -198,9 +198,12 @@ export default function BillingPage() {
       if (intent === 'kot') {
         const next = usePosStore.getState().data?.orders.find(row => row.id === id)
         if (!next) return
-        if(await runAction(async () => {
-          publishPrint(await window.servexApi.sendKot(next.id, next.revision))
-        }, 'Station tickets sent.'))soundFx('kot')
+        let result: PrintResult | undefined
+        const ok = await runAction(async () => { result = await window.servexApi.sendKot(next.id, next.revision) }, 'Station tickets prepared.')
+        if (ok && result) {
+          publishPrint(result)
+          soundFx('kot')
+        }
       } else { setSplitFirst(intent === 'split'); setCalculatorPayment(payment); setCheckout(true) }
     } finally { setBusy(false) }
   }

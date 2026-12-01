@@ -22,13 +22,14 @@ export interface Settings {
   receipt_width: number
   print_preview: number
   printer_name: string | null
+  silent_print: number | null
   receipt_footer: string | null
   cloud_sync_enabled: number
   cloud_endpoint: string | null
   licenseConfigured: boolean
   licenseActive: boolean
 }
-export type SettingsInput = Pick<Settings, 'restaurant_name' | 'tagline' | 'address' | 'phone' | 'gstin' | 'currency_symbol' | 'tax_rate' | 'tax_inclusive' | 'receipt_footer'> & { managerPin?: string; licenseKey?: string; auto_cleaning?: number; upi_id?: string; receipt_width?: number; print_preview?: number; printer_name?: string }
+export type SettingsInput = Pick<Settings, 'restaurant_name' | 'tagline' | 'address' | 'phone' | 'gstin' | 'currency_symbol' | 'tax_rate' | 'tax_inclusive' | 'receipt_footer'> & { managerPin?: string; licenseKey?: string; auto_cleaning?: number; upi_id?: string; receipt_width?: number; print_preview?: number; printer_name?: string; silent_print?: number }
 export const zoneColors = ['sky', 'emerald', 'amber', 'purple', 'rose', 'teal', 'indigo', 'orange'] as const
 export type ZoneColor = typeof zoneColors[number]
 export interface Zone { id: number; name: string; sort_order: number; color: ZoneColor | null }
@@ -85,7 +86,7 @@ export interface ServexApi {
   pastBills(beforeId?: number): Promise<Order[]>
   reprintReceipt(id: number): Promise<PrintResult>
   voidReceipt(id: number, pin: string): Promise<void>
-  printPreview(jobId: string): Promise<void>
+  printPreview(jobId: string): Promise<PrintAttempt>
   saveLayout(updates: LayoutUpdate[], zones?: LayoutZone[]): Promise<void>
   transfer(input: TableTransfer): Promise<void>
   merge(input: TableMerge): Promise<void>
@@ -132,6 +133,8 @@ export interface ServexApi {
   exportBackup(passphrase: string): Promise<boolean>
   importBackup(passphrase: string): Promise<false | 'restored' | 'locked'>
   updateCloud(input: CloudInput): Promise<void>
+  listPrinters(): Promise<SystemPrinter[]>
+  printTestSlip(input: PrintTestInput): Promise<PrintAttempt>
   syncCloud(): Promise<void>
 }
 declare global { interface Window { servexApi: ServexApi; api?: { copyText(text: string): Promise<void> } } }
@@ -170,6 +173,9 @@ export interface BillEdit {
 export type Discount = { kind: 'flat' | 'percent'; value: number }
 export type BillSplit = { kind: 'none' } | { kind: 'equal'; count: number } | { kind: 'items'; groups: number[][] }
 export interface CheckoutPayment { orderId: number; revision: number; mode: PaymentMode; tendered?: number; split: BillSplit; redeem?: number }
+export type PrintAttempt = { ok: true } | { ok: false; error: string }
+export interface SystemPrinter { name: string; displayName: string }
+export interface PrintTestInput { printerName: string; silent: boolean; width: number }
 export interface PrintResult { html: string | null; jobId?: string; error?: string; next?: PrintResult[] }
 export interface KitchenTicket {
   station: 'kitchen' | 'bar'; id: number; order_id: number; status: 'preparing' | 'ready'; created_at: string

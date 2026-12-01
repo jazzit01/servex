@@ -12,7 +12,7 @@ import { Catalog, nameOf, pinDigest, validPin } from './catalog'
 import { CloudBackup, DeviceSecrets } from './cloud'
 import { MediaLibrary } from './media'
 import { FloorService, orderColumns } from './service'
-import { Printer, receiptHtml, ticketHtml, zReportHtml, rawTicket, rawReceipt, rawZReport, type ReceiptDocument } from './printer'
+import { Printer, receiptHtml, ticketHtml, testSlipHtml, zReportHtml, rawTicket, rawReceipt, rawZReport, type ReceiptDocument } from './printer'
 import { LicenseManager, PUBLIC_KEY_PEM } from './license'
 import { LocalServer } from './localServer'
 import { Reports, closedDay } from './reports'
@@ -101,7 +101,7 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
   const settings = (): Settings => {
     const { license_key, ...config } = db.all<Omit<Settings, 'licenseConfigured' | 'licenseActive'> & { license_key: string | null }>(
       `SELECT restaurant_name, tagline, logo_path, address, phone, gstin, currency_symbol, tax_rate,
-        tax_inclusive, auto_cleaning, theme_mode, sound_enabled, loyalty_earn_percent, receipt_width, print_preview, printer_name, upi_id, receipt_footer, cloud_sync_enabled, cloud_endpoint, license_key FROM settings`,
+        tax_inclusive, auto_cleaning, theme_mode, sound_enabled, loyalty_earn_percent, receipt_width, print_preview, printer_name, silent_print, upi_id, receipt_footer, cloud_sync_enabled, cloud_endpoint, license_key FROM settings`,
     )[0]
     return { ...config, licenseConfigured: Boolean(license_key), licenseActive: Boolean(license_key && license.accepts(license_key)) }
   }
@@ -308,6 +308,16 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
     requireManagerPin(pin)
     service.voidReceipt(id, cashier!.id)
   })
+  register('listPrinters', 'manager', async () => {
+    const devices = await window!.webContents.getPrintersAsync()
+    return devices.map(({ name, displayName }) => ({ name, displayName: displayName || name }))
+  })
+  register('printTestSlip', 'manager', input => {
+    if (!input || typeof input.printerName !== 'string' || input.printerName.length > 250 ||
+        typeof input.silent !== 'boolean' || ![58, 80].includes(input.width)) throw new Error('Choose a valid printer and roll width.')
+    const config = settings()
+    return printer.test(testSlipHtml(config.restaurant_name, input.width), input.printerName.trim(), input.silent, cashier!.id)
+  })
   register('printPreview', 'staff', id => printer.preview(id, cashier!.id))
 
   register('toggleItem', 'manager', (id: number) => db.write('UPDATE menu_items SET is_available = 1 - is_available WHERE id = ? AND archived = 0', [id]))
@@ -420,15 +430,17 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
     if (input.licenseKey !== undefined && !license.accepts(input.licenseKey)) throw new Error('Activation Key is invalid for this Device ID.')
     if (input.upi_id !== undefined && (typeof input.upi_id !== 'string' || !/^[\w.+-]{1,120}@[\w.-]{1,64}$/.test(input.upi_id))) throw new Error('Enter a valid UPI ID.')
     if (input.receipt_width !== undefined && ![58, 80].includes(input.receipt_width)) throw new Error('Choose a 58 mm or 80 mm roll.')
-    if (input.print_preview !== undefined && ![0, 1].includes(input.print_preview)) throw new Error('Choose a valid print mode.')
+    if ((input.print_preview !== undefined && ![0, 1].includes(input.print_preview)) ||
+        (input.silent_print !== undefined && ![0, 1].includes(input.silent_print))) throw new Error('Choose a valid print mode.')
     db.transaction(sql => {
       sql.run(`UPDATE settings SET restaurant_name = ?, tagline = ?, address = ?, phone = ?, gstin = ?,
         currency_symbol = ?, tax_rate = ?, tax_inclusive = ?, receipt_footer = ?,
         auto_cleaning = COALESCE(?, auto_cleaning), manager_pin = COALESCE(?, manager_pin), license_key = COALESCE(?, license_key),
-        upi_id = COALESCE(?, upi_id), receipt_width = COALESCE(?, receipt_width), print_preview = COALESCE(?, print_preview), printer_name = COALESCE(?, printer_name) WHERE id = 1`,
+        upi_id = COALESCE(?, upi_id), receipt_width = COALESCE(?, receipt_width), print_preview = COALESCE(?, print_preview), printer_name = COALESCE(?, printer_name),
+        silent_print = COALESCE(?, silent_print) WHERE id = 1`,
       [name, clean(input.tagline), clean(input.address), clean(input.phone), clean(input.gstin), currency, input.tax_rate,
         input.tax_inclusive, clean(input.receipt_footer), input.auto_cleaning ?? null, digest, input.licenseKey?.trim() ?? null, input.upi_id ?? null, input.receipt_width ?? null, input.print_preview ?? null,
-        input.printer_name === undefined ? null : clean(input.printer_name)])
+        input.printer_name === undefined ? null : clean(input.printer_name), input.silent_print ?? null])
       sql.run("INSERT INTO audit_logs (user_id, action, entity_type, details) VALUES (?, 'settings-updated', 'settings', ?)",
         [cashier!.id, JSON.stringify({ managerPinChanged: digest !== null, licenseChanged: input.licenseKey !== undefined })])
     })

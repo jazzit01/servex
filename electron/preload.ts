@@ -29,6 +29,8 @@ const api: ServexApi = {
   reprintReceipt: channel('reprintReceipt'),
   voidReceipt: channel('voidReceipt'),
   printPreview: channel('printPreview'),
+  listPrinters: channel('listPrinters'),
+  printTestSlip: channel('printTestSlip'),
   toggleItem: channel('toggleItem'),
   enterpriseData: channel('enterpriseData'),
   customerLookup: channel('customerLookup'),

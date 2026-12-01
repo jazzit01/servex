@@ -7,7 +7,7 @@ import type { PrintResult } from '../../types/pos'
 export function publishPrint(result: PrintResult) {
   const store = usePosStore.getState()
   if (result.html) store.setPrint(result)
-  else if (result.error) store.notify(result.error, true)
+  if (result.error) store.notify(result.error, true)
 }
 
 export default function PrintPreview() {
@@ -31,8 +31,18 @@ export default function PrintPreview() {
       <button className="primary" disabled={busy || !job} onClick={async () => {
         if (!job) return
         setBusy(true); setError('')
-        try { await window.servexApi.printPreview(job); advance() }
-        catch (cause) { setError((cause as Error).message) }
+        try {
+          const attempt = await window.servexApi.printPreview(job)
+          if (attempt.ok) advance()
+          else {
+            setError(attempt.error)
+            usePosStore.getState().notify(attempt.error, true)
+          }
+        } catch (cause) {
+          const message = (cause as Error).message
+          setError(message)
+          usePosStore.getState().notify(message, true)
+        }
         finally { setBusy(false) }
       }}><Printer size={16} /> Print</button>
     </div>

@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { createConnection } from 'node:net'
 import { privatePrinter } from './enterprise'
 import type { PrinterSetting } from '../src/types/enterprise'
@@ -6,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import QRCode from 'qrcode'
 import { upiUri } from '../src/types/settlement'
 import type { ReceiptPart } from '../src/types/settlement'
-import type { KitchenTicket, Order, PrintResult, Settings } from '../src/types/pos'
+import type { KitchenTicket, Order, PrintAttempt, PrintResult, Settings } from '../src/types/pos'
 
 export interface ReceiptDocument {
   order: Order
@@ -25,15 +26,26 @@ const paragraph = (value: string | null) => value ? `<div>${esc(value)}</div>` :
 
 function roll(width: number, pages: string[]) {
   const size = width === 58 ? 58 : 80
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
 <style>
-@page{margin:0}*{box-sizing:border-box}body{margin:0;color:#111;font:11px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-article{width:${size}mm;max-width:100%;padding:3mm;margin:auto;overflow-wrap:anywhere}
-article+article{border-top:1px dashed #777;break-before:page}
-@media print{article+article{border:0}}header,footer{text-align:center}h2{font-size:14px;margin:4px 0}
-hr{border:0;border-top:1px dashed #777;margin:7px 0}.pair{display:flex;justify-content:space-between;gap:6px}.pair span:last-child{text-align:right;white-space:nowrap}
-img{display:block;max-width:100%;margin:3px auto}.logo{max-width:32mm;max-height:20mm}.qr{width:30mm;image-rendering:pixelated}small{display:block}
-</style>${pages.map(page => `<article>${page}</article>`).join('')}`
+@page { margin: 0mm; }
+html, body { margin: 0; padding: 3mm 4mm; background: #ffffff !important; color: #000000 !important;
+  font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; font-weight: 600; line-height: 1.4;
+  width: 100%; box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+html { padding: 0; color-scheme: light; }
+body { max-width: ${size}mm; margin: auto; }
+* { color: #000000 !important; border-color: #000000 !important; box-shadow: none !important; box-sizing: border-box; }
+article { width: 100%; overflow-wrap: anywhere; }
+article + article { border-top: 1px dashed; break-before: page; }
+@media print { article + article { border: 0; } }
+header, footer { text-align: center; } h2 { font-size: 14px; margin: 4px 0; }
+hr { border: 0; border-top: 1px dashed; margin: 7px 0; }
+.pair { display: flex; justify-content: space-between; gap: 6px; }
+.pair span:first-child { min-width: 0; } .pair span:last-child { text-align: right; white-space: nowrap; }
+img { display: block; max-width: 100%; margin: 3px auto; }
+.logo { max-width: 32mm; max-height: 20mm; } .qr { width: 30mm; image-rendering: pixelated; } small { display: block; }
+</style></head><body>${pages.map(page => `<article>${page}</article>`).join('')}</body></html>`
 }
 
 export async function receiptHtml(doc: ReceiptDocument, width: number, prebill: boolean, logoData: string | null) {
@@ -65,51 +77,102 @@ export function ticketHtml(ticket: KitchenTicket, width: number) {
     ticket.lines.map(item => line(item.name, String(item.quantity)) + (item.notes ? `<small>${esc(item.notes)}</small>` : '')).join('')])
 }
 
+export function testSlipHtml(restaurant: string, width: number) {
+  return roll(width, [`<header><h2>${esc(restaurant)}</h2><h2>Printer Test Slip</h2>${paragraph(new Date().toLocaleString())}</header><hr>
+    ${line('Paper width', width + ' mm')}${line('Print alignment', '1234567890')}<hr><footer>Thermal print test complete.</footer>`])
+}
+
+type PrintJob = { html: string; device: string | null; silent: boolean; actor: number; route?: PrinterSetting; raw?: Buffer }
+type PrintSettings = Pick<Settings, 'print_preview' | 'printer_name' | 'silent_print'>
+
 export class Printer {
-  private jobs = new Map<string, { html: string; device: string | null; actor: number; route?: PrinterSetting; raw?: Buffer }>()
+  private jobs = new Map<string, PrintJob>()
+  private pending = Promise.resolve()
   clear() { this.jobs.clear() }
 
-  async submit(html: string, config: Settings, actor: number, route?: PrinterSetting, raw?: Buffer): Promise<PrintResult> {
+  async submit(html: string, config: PrintSettings, actor: number, route?: PrinterSetting, raw?: Buffer): Promise<PrintResult> {
+    const device = route && route.connection_type !== 'lan'
+      ? route.address || (route.connection_type === 'usb' ? route.name : null)
+      : config.printer_name
+    const silent = Boolean(device) && config.silent_print !== 0
+    const job = { html, device, silent, actor, route, raw }
     let error: string | undefined
     if (!config.print_preview) {
-      try { await this.print(html, config.printer_name, route, raw); return { html: null } }
-      catch (cause) { error = cause instanceof Error ? cause.message : 'Printing failed.' }
+      const attempt = await this.print(job)
+      if (attempt.ok) return { html: null }
+      error = attempt.error
     }
     const jobId = randomUUID()
     if (this.jobs.size >= 10) this.jobs.delete(this.jobs.keys().next().value!)
-    this.jobs.set(jobId, { html, device: config.printer_name, actor, route, raw })
+    this.jobs.set(jobId, job)
     return { html, jobId, error }
   }
 
-  async preview(jobId: string, actor: number) {
+  preview(jobId: string, actor: number): Promise<PrintAttempt> {
     const job = this.jobs.get(jobId)
-    if (!job || job.actor !== actor) throw new Error('This print preview is no longer available.')
-    await this.print(job.html, job.device, job.route, job.raw)
+    if (!job || job.actor !== actor) return Promise.resolve({ ok: false, error: 'This print preview is no longer available.' })
+    return this.print(job)
   }
 
-  private async print(html: string, device: string | null, route?: PrinterSetting, raw?: Buffer) {
-    if (route?.connection_type === 'lan') {
-      const endpoint = privatePrinter(route.address)
-      if (!endpoint || !raw) throw new Error('This LAN printer job does not have an ESC/POS payload.')
-      await new Promise<void>((resolve, reject) => {
-        const socket = createConnection(endpoint)
-        socket.setTimeout(5000)
-        socket.once('timeout', () => socket.destroy(new Error('LAN printer timed out.')))
-        socket.once('error', reject)
-        socket.once('connect', () => socket.end(raw, () => { socket.destroy(); resolve() }))
-      })
-      return
-    }
-    if (route) device = route.address || (route.connection_type === 'usb' ? route.name : null)
-    const view = new BrowserWindow({ show: false, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } })
+  test(html: string, device: string, silent: boolean, actor: number): Promise<PrintAttempt> {
+    return this.print({ html, device, silent: Boolean(device) && silent, actor })
+  }
+
+  private async print(job: PrintJob): Promise<PrintAttempt> {
     try {
-      // Base64 keeps the data URL compact, including embedded logos and QR codes.
-      await view.loadURL('data:text/html;charset=utf-8;base64,' + Buffer.from(html).toString('base64'))
-      await new Promise<void>((resolve, reject) => {
-        view.webContents.print({ silent: true, printBackground: true, deviceName: device || undefined, margins: { marginType: 'none' } },
-          (ok, reason) => ok ? resolve() : reject(new Error(reason || 'The printer did not accept the job.')))
+      if (job.route?.connection_type === 'lan') {
+        const endpoint = privatePrinter(job.route.address)
+        const raw = job.raw
+        if (!endpoint || !raw) throw new Error('This LAN printer job does not have an ESC/POS payload.')
+        await new Promise<void>((resolve, reject) => {
+          const socket = createConnection(endpoint)
+          socket.setTimeout(5000)
+          socket.once('timeout', () => socket.destroy(new Error('LAN printer timed out.')))
+          socket.once('error', reject)
+          socket.once('connect', () => socket.end(raw, () => { socket.destroy(); resolve() }))
+        })
+        return { ok: true }
+      }
+      const attempt = this.pending.then(() => this.printHtml(job))
+      this.pending = attempt.then(() => {}, () => {})
+      return await attempt
+    } catch (cause) {
+      return { ok: false, error: cause instanceof Error ? cause.message : 'Printing failed.' }
+    }
+  }
+
+  private async printHtml({ html, device, silent }: PrintJob): Promise<PrintAttempt> {
+    const view = new BrowserWindow({
+      show: false, width: 380, height: 900, backgroundColor: '#ffffff',
+      webPreferences: { sandbox: false, offscreen: false, nodeIntegration: false, contextIsolation: true, backgroundThrottling: false },
+    })
+    view.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    view.webContents.on('will-navigate', event => event.preventDefault())
+    try {
+      // loadURL resolves after did-finish-load. Finish decoding inline assets before waiting for a frame.
+      await view.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html))
+      await view.webContents.executeJavaScript(`Promise.all([document.fonts.ready,
+        ...Array.from(document.images, image => image.decode())]).then(() =>
+        new Promise((resolve, reject) => {
+          const timeout = setTimeout(() => reject(new Error('The print frame did not become ready.')), 5000);
+          requestAnimationFrame(() => { clearTimeout(timeout); resolve(); });
+        }))`)
+      await delay(350)
+      return await new Promise<PrintAttempt>((resolve) => {
+        view.webContents.print({
+          silent, printBackground: true, color: false, deviceName: device || '', margins: { marginType: 'none' },
+        }, (success, failureReason) => {
+          void delay(150).then(() => {
+            if (!view.isDestroyed()) view.close()
+            resolve(success ? { ok: true } : { ok: false, error: failureReason || 'The printer did not accept the job.' })
+          })
+        })
       })
-    } finally { if (!view.isDestroyed()) view.destroy() }
+    } catch (cause) {
+      // No print callback runs when preparation fails or print throws before dispatch.
+      if (!view.isDestroyed()) view.destroy()
+      throw cause
+    }
   }
 }
 
