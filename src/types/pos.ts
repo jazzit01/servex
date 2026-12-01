@@ -106,6 +106,8 @@ export interface ServexApi {
   restoreSetup(passphrase: string): Promise<boolean>
   activateLicense(key: string): Promise<LicenseState>
   analytics(range: DateRange): Promise<Analytics>
+  exportSales(range: DateRange): Promise<boolean>
+  printZReport(day: string): Promise<PrintResult>
   auditEntries(query: AuditQuery): Promise<AuditEntry[]>
   exportAudit(query: AuditQuery): Promise<boolean>
   getZReport(): Promise<ZState>
@@ -190,10 +192,13 @@ export interface SetupInput {
   preset: 'dinein' | 'garden' | 'lodging'; tax: number; upi: string; pin: string
 }
 export interface DateRange { from: string; to: string }
+export interface SalesBucket { label: string; amount: number; count: number }
+
 export interface Analytics {
   sales: number; count: number; average: number; tax: number; cgst: number; sgst: number
   orders: Record<OrderType, number>; payments: Record<PaymentMode, number>
-  trend: { label: string; amount: number }[]
+  trend: SalesBucket[]
+  hourly: SalesBucket[]
   items: { name: string; qty: number; amount: number }[]
 }
 export interface AuditQuery extends DateRange { action?: string; before?: number }

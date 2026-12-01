@@ -176,9 +176,9 @@ export class Printer {
   }
 }
 
-export function zReportHtml(report: import('../src/types/pos').ZReport) {
+export function zReportHtml(report: import('../src/types/pos').ZReport, width = 80) {
   const fmt = (amount: number) => report.currency + amount.toFixed(2)
-  return roll(80, [`<header><h2>${esc(report.restaurant)}</h2><h2>Z-Report</h2>
+  return roll(width, [`<header><h2>${esc(report.restaurant)}</h2><h2>Z-Report</h2>
 ${paragraph(report.day)}${paragraph('Closed by ' + report.actor)}</header><hr>
 ${line('Orders', String(report.orderCount))}${line('Net sales', fmt(report.sales))}${line('Tax', fmt(report.tax))}
 ${Object.entries(report.payments).map(([mode, amount]) => line(mode + ' net', fmt(amount))).join('')}<hr>

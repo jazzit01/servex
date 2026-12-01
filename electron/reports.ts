@@ -17,6 +17,12 @@ function rangeOf(range: DateRange) {
   return { from, to }
 }
 
+function csvDocument(rows: (string | number)[][]) {
+  const cell = (value: string | number) => typeof value === 'number' ? String(value) :
+    '"' + (/^\s*[=+@-]/.test(value) ? "'" + value : value).replace(/"/g, '""') + '"'
+  return '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
+}
+
 const events = `
 SELECT id AS order_id, closed_at AS stamp, 1 AS sign
 FROM orders WHERE status = 'paid' OR (status = 'void' AND payment_mode IS NOT NULL)
@@ -47,13 +53,18 @@ export class Reports {
     const totals = { sales: 0, tax: 0, cgst: 0, count: 0 }
     const orders = { dinein: 0, parcel: 0, room: 0 }
     const payments = { Cash: 0, UPI: 0, Card: 0, 'Room Folio': 0 }
-    const trend = new Map<string, number>()
+    const trend = new Map<string, { amount: number; count: number }>()
+    const hourly = new Map<string, { amount: number; count: number }>()
     for (const row of rows) {
       totals.sales += row.sales * row.sign; totals.tax += row.tax * row.sign; totals.cgst += row.cgst * row.sign
       if (row.sign > 0) { totals.count += row.n; orders[row.type] += row.n }
       if (Object.hasOwn(payments, row.mode)) payments[row.mode] += row.sales * row.sign
-      const bucket = today ? row.hour : row.day
-      trend.set(bucket, (trend.get(bucket) ?? 0) + row.sales * row.sign)
+      for (const [buckets, key] of [[trend, today ? row.hour : row.day], [hourly, row.hour]] as const) {
+        const bucket = buckets.get(key) ?? { amount: 0, count: 0 }
+        bucket.amount += row.sales * row.sign
+        if (row.sign > 0) bucket.count += row.n
+        buckets.set(key, bucket)
+      }
     }
     const items = this.db.all<{ name: string; qty: number; cents: number }>(`
       WITH events AS (${events})
@@ -66,8 +77,33 @@ export class Reports {
     return { sales: totals.sales / 100, tax: totals.tax / 100, cgst: totals.cgst / 100, sgst: (totals.tax - totals.cgst) / 100,
       count: totals.count, average: totals.count ? totals.sales / 100 / totals.count : 0, orders,
       payments: { Cash: payments.Cash / 100, UPI: payments.UPI / 100, Card: payments.Card / 100, 'Room Folio': payments['Room Folio'] / 100 },
-      trend: buckets.map(label => ({ label: today ? label + ':00' : label, amount: (trend.get(label) ?? 0) / 100 })),
+      trend: buckets.map(label => ({ label: today ? label + ':00' : label, amount: (trend.get(label)?.amount ?? 0) / 100, count: trend.get(label)?.count ?? 0 })),
+      hourly: Array.from({ length: 24 }, (_, hour) => {
+        const key = String(hour).padStart(2, '0')
+        const bucket = hourly.get(key)
+        return { label: key + ':00', amount: (bucket?.amount ?? 0) / 100, count: bucket?.count ?? 0 }
+      }),
       items: items.map(row => ({ name: row.name, qty: row.qty, amount: row.cents / 100 })) }
+  }
+
+  salesCsv(range: DateRange) {
+    const report = this.analytics(range)
+    return csvDocument([
+      ['From', range.from, 'To', range.to],
+      ['Metric', 'Value'],
+      ['Net Sales', report.sales], ['Total Orders', report.count], ['Avg Order Value', report.average],
+      ['GST Collected', report.tax], ['CGST', report.cgst], ['SGST', report.sgst],
+      ['Channel', 'Orders'], ['Dine-In', report.orders.dinein], ['Takeaway', report.orders.parcel], ['Rooms', report.orders.room],
+      ['Payment Mode', 'Net Amount'], ...Object.entries(report.payments),
+      ['Hour (local)', 'Net Sales', 'Orders'], ...report.hourly.map(row => [row.label, row.amount, row.count]),
+      ['Top Item', 'Quantity', 'Revenue'], ...report.items.map(row => [row.name, row.qty, row.amount]),
+    ])
+  }
+
+  savedZReport(day: string) {
+    rangeOf({ from: day, to: day })
+    const saved = this.db.all<{ content: string }>('SELECT content FROM z_reports WHERE day = ?', [day])[0]
+    return saved ? JSON.parse(saved.content) as ZReport : null
   }
 
   zState() {
@@ -77,10 +113,9 @@ export class Reports {
       SELECT COALESCE(SUM(CASE WHEN e.sign = 1 THEN ROUND(o.grand_total*100) ELSE 0 END),0) AS sales,
         COALESCE(SUM(CASE WHEN e.sign = -1 THEN ROUND(o.grand_total*100) ELSE 0 END),0) AS refunds
       FROM events e JOIN orders o ON o.id=e.order_id WHERE o.payment_mode = 'Cash' AND date(e.stamp,'localtime') = ?`, [day])[0]
-    const saved = this.db.all<{ content: string }>('SELECT content FROM z_reports WHERE day = ?', [day])[0]
     const cashExpenses = this.db.all<{ amount:number }>("SELECT COALESCE(SUM(amount),0) AS amount FROM expenses WHERE payment_mode='Cash' AND date(created_at,'localtime')=?",[day])[0].amount
     return { day, cashExpenses, cashSales: cash.sales / 100, refunds: cash.refunds / 100,
-      report: saved ? JSON.parse(saved.content) as ZReport : null,
+      report: this.savedZReport(day),
       legacyClosed: Boolean(this.db.all(`SELECT id FROM audit_logs WHERE ${closedDay} AND details = ?`, [day]).length) }
   }
 
@@ -131,9 +166,7 @@ export class Reports {
   }
 
   csv(query: AuditQuery) {
-    const cell = (value: string) => '"' + (/^\s*[=+\-@]/.test(value) ? "'" + value : value).replace(/"/g, '""') + '"'
-    return '\uFEFF' + [['Timestamp (UTC)', 'Staff', 'Action', 'Details'],
-      ...this.audit(query, true).map(row => [row.timestamp, row.actor, row.action, row.details ?? ''])]
-      .map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
+    return csvDocument([['Timestamp (UTC)', 'Staff', 'Action', 'Details'],
+      ...this.audit(query, true).map(row => [row.timestamp, row.actor, row.action, row.details ?? ''])])
   }
 }

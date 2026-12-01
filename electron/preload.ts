@@ -50,6 +50,8 @@ const api: ServexApi = {
   restoreSetup: channel('restoreSetup'),
   activateLicense: channel('activateLicense'),
   analytics: channel('analytics'),
+  exportSales: channel('exportSales'),
+  printZReport: channel('printZReport'),
   auditEntries: channel('auditEntries'),
   exportAudit: channel('exportAudit'),
   getZReport: channel('getZReport'),

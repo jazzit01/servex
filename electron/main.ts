@@ -371,6 +371,14 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
   })
   register('analytics', 'staff', range => reports.analytics(range))
   register('auditEntries', 'manager', query => reports.audit(query))
+  register('printZReport', 'staff', day => {
+    const report = reports.savedZReport(day)
+    if (!report) throw new Error(day === reports.day()
+      ? 'Close today in Z-Close before printing its Z-Report.' : 'No saved Z-Report for ' + day + '.')
+    const config = settings()
+    const route = routeFor('receipt')
+    return printer.submit(zReportHtml(report, widthFor(config, route)), config, cashier!.id, route, rawZReport(report))
+  })
   register('getZReport', 'staff', () => reports.zState())
   register('closeDay', 'staff', async input => {
     const current = reports.zState()
@@ -393,7 +401,9 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
     let error: string | undefined
     try { if (secret) atomicWrite(destination(report), backup.archive(secret)) }
     catch { error = 'Day closed. The encrypted snapshot failed; retry from Z-Close to create it.' }
-    const result = await printer.submit(zReportHtml(report), settings(), actor.id,routeFor('receipt'),rawZReport(report))
+    const config = settings()
+    const route = routeFor('receipt')
+    const result = await printer.submit(zReportHtml(report, widthFor(config, route)), config, actor.id, route, rawZReport(report))
     return { ...result, error: [error, result.error].filter(Boolean).join(' ') || undefined }
   })
   register('lanStatus', 'admin', () => lan.state())
@@ -485,6 +495,10 @@ function handlers(db: PosDatabase, media: MediaLibrary, backup: BackupEngine, cl
     atomicWrite(file, bytes())
     return true
   }
+  register('exportSales', 'staff', range => {
+    const csv = reports.salesCsv(range)
+    return saveFile(() => Buffer.from(csv), `ServeX_Sales_${range.from}_${range.to}.csv`, csvFilter)
+  })
   register('exportAudit', 'manager', query => saveFile(() => Buffer.from(reports.csv(query)),
     `ServeX_Audit_${query.from}_${query.to}.csv`, csvFilter))
   async function restoreSelectedBackup(passphrase: string, authorized: () => boolean, fresh = false) {
