@@ -38,7 +38,11 @@ function HourlySales({ buckets, money }: { buckets: Analytics['hourly']; money: 
   </section>
 }
 
-export default function ReportDashboard({ report, prior, comparison, money }: { report: Analytics; prior: Analytics; comparison: string; money: Money }) {
+export default function ReportDashboard({ report, prior, comparison, money, showTrending, setShowTrending }: {
+  report: Analytics; prior: Analytics; comparison: string; money: Money
+  showTrending: boolean; setShowTrending: (value: boolean) => void
+}) {
+  const busiest = report.usedTables[0]?.count ?? 1
   const cards = [
     { label: 'Net Sales', value: report.sales, prior: prior.sales, Icon: IndianRupee, tint: 'bg-teal-50 text-teal-800' },
     { label: 'Total Orders', value: report.count, prior: prior.count, Icon: ShoppingBag, tint: 'bg-sky-50 text-sky-800 dark:bg-sky-950 dark:text-sky-300' },
@@ -73,16 +77,47 @@ export default function ReportDashboard({ report, prior, comparison, money }: { 
         {modes.some(mode => report.payments[mode] < 0) && <p className="caption mt-2">Shares use positive net payments.</p>}
       </section>
     </div>
-    <section className="panel p-5">
-      <h2>Top Selling Items</h2>
-      {report.items.length ? <ol className="mt-2 divide-y">{report.items.map((row, index) => <li key={row.name} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(5rem,1fr)_auto] items-center gap-3 py-2 text-sm">
-        <span className="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">#{index + 1}</span>
-        <div className="min-w-0"><strong className="break-words">{row.name}</strong><p className="caption">{row.qty} sold</p></div>
-        <div className="h-2 overflow-hidden rounded-full bg-slate-100" title={`${share(row.amount, itemsTotal).toFixed(1)}% of top-item revenue`}>
-          <div className="h-full rounded-full bg-teal-500" style={{ width: `${share(row.amount, itemsTotal)}%` }}/>
+    <div className="grid items-start gap-4 lg:grid-cols-2">
+      <section className="panel p-5" aria-label={showTrending ? 'Trending Items' : 'Top Selling Items'}>
+        <div role="group" aria-label="Item ranking" className="inline-flex flex-wrap gap-1 rounded-lg border bg-slate-100 p-1">
+          <button type="button" aria-pressed={!showTrending} onClick={() => setShowTrending(false)}
+            className={`rounded-md px-2.5 py-1.5 text-sm font-semibold ${!showTrending ? 'bg-white text-teal-800' : 'text-slate-600'}`}>Top Selling Items</button>
+          <button type="button" aria-pressed={showTrending} onClick={() => setShowTrending(true)}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-semibold ${showTrending ? 'bg-white text-teal-800' : 'text-slate-600'}`}>
+            <TrendingUp size={15}/> Trending Items
+          </button>
         </div>
-        <strong className="text-right">{money(row.amount)}</strong>
-      </li>)}</ol> : <p className="caption mt-3">No items sold in this period.</p>}
-    </section>
+        {showTrending ? report.trendingItems.length ? <ol className="mt-2 divide-y">{report.trendingItems.map(row =>
+          <li key={row.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+            <div><strong>{row.name}</strong><p className="caption">{row.qty} sold · {row.priorQty} prior</p></div>
+            <span className="whitespace-nowrap rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-800">
+              {row.growth === null ? 'New' : `+${row.growth.toLocaleString('en-IN', { maximumFractionDigits: 1 })}%`}
+            </span>
+          </li>)}</ol> : <p className="caption mt-3">No items gained sales this period.</p>
+        : report.items.length ? <ol className="mt-2 divide-y">{report.items.map((row, index) => <li key={row.name} className="grid grid-cols-[auto_minmax(0,1fr)_minmax(5rem,1fr)_auto] items-center gap-3 py-2 text-sm">
+          <span className="rounded-md bg-teal-50 px-2 py-1 text-xs font-semibold text-teal-800">#{index + 1}</span>
+          <div className="min-w-0"><strong className="break-words">{row.name}</strong><p className="caption">{row.qty} sold</p></div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-100" title={`${share(row.amount, itemsTotal).toFixed(1)}% of top-item revenue`}>
+            <div className="h-full rounded-full bg-teal-500" style={{ width: `${share(row.amount, itemsTotal)}%` }}/>
+          </div>
+          <strong className="text-right">{money(row.amount)}</strong>
+        </li>)}</ol> : <p className="caption mt-3">No items sold in this period.</p>}
+      </section>
+      <section className="panel p-5">
+        <h2>Most Used Tables</h2>
+        <p className="caption mt-1">Completed dine-in orders</p>
+        {report.usedTables.length ? <ol className="mt-2 divide-y">{report.usedTables.map(row =>
+          <li key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 text-sm">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <strong>{row.label}</strong><span className="rounded-full border bg-slate-50 px-2 py-0.5 text-xs">{row.zone}</span>
+            </div>
+            <strong className="text-right">{money(row.revenue)}</strong>
+            <div className="h-1.5 overflow-hidden rounded-full bg-slate-100" aria-hidden>
+              <div className="h-full rounded-full bg-teal-500" style={{ width: `${row.count / busiest * 100}%` }}/>
+            </div>
+            <span className="caption text-right">{row.count} {row.count === 1 ? 'order' : 'orders'} served</span>
+          </li>)}</ol> : <p className="caption mt-3">No completed dine-in table orders in this period.</p>}
+      </section>
+    </div>
   </>
 }

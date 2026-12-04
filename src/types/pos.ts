@@ -199,6 +199,8 @@ export interface Analytics {
   orders: Record<OrderType, number>; payments: Record<PaymentMode, number>
   trend: SalesBucket[]
   hourly: SalesBucket[]
+  trendingItems: { id: string; name: string; qty: number; priorQty: number; growth: number | null }[]
+  usedTables: { id: number; label: string; zone: string; count: number; revenue: number }[]
   items: { name: string; qty: number; amount: number }[]
 }
 export interface AuditQuery extends DateRange { action?: string; before?: number }

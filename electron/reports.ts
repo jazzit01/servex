@@ -74,6 +74,29 @@ export class Reports {
       FROM events e JOIN order_items i ON i.order_id=e.order_id JOIN orders o ON o.id=e.order_id
       WHERE date(e.stamp,'localtime') BETWEEN ? AND ?
       GROUP BY i.item_name HAVING qty > 0 ORDER BY qty DESC, cents DESC, name LIMIT 10`, args)
+    const dayMs = 86400000
+    const priorStart = new Date(from - (to - from) - dayMs).toISOString().slice(0, 10)
+    const trending = this.db.all<{ id: string; name: string; qty: number; priorQty: number }>(`
+      WITH events AS (${events}), lines AS (
+        SELECT COALESCE('menu:' || i.menu_item_id, 'custom:' || i.item_name) AS id,
+          COALESCE(m.name, i.item_name) AS name, date(e.stamp,'localtime') AS day, i.quantity * e.sign AS qty
+        FROM events e JOIN order_items i ON i.order_id = e.order_id
+        LEFT JOIN menu_items m ON m.id = i.menu_item_id
+        WHERE date(e.stamp,'localtime') BETWEEN ? AND ?
+      ), quantities AS (
+        SELECT id, MAX(name) AS name,
+          SUM(CASE WHEN day >= ? THEN qty ELSE 0 END) AS qty,
+          MAX(0, SUM(CASE WHEN day < ? THEN qty ELSE 0 END)) AS priorQty
+        FROM lines GROUP BY id
+      )
+      SELECT * FROM quantities WHERE qty > priorQty
+      ORDER BY (priorQty = 0), (qty - priorQty) * 1.0 / NULLIF(priorQty, 0) DESC, qty DESC, name, id LIMIT 10`,
+    [priorStart, range.to, range.from, range.from])
+    const usedTables = this.db.all<Analytics['usedTables'][number]>(`
+      SELECT t.id, t.label, z.name AS zone, COUNT(*) AS count, SUM(ROUND(o.grand_total * 100)) / 100.0 AS revenue
+      FROM orders o JOIN tables t ON t.id = o.table_id JOIN zones z ON z.id = t.zone_id
+      WHERE o.status = 'paid' AND o.order_type = 'dinein' AND date(o.closed_at,'localtime') BETWEEN ? AND ?
+      GROUP BY t.id, t.label, z.name ORDER BY count DESC, revenue DESC, t.id LIMIT 5`, args)
     return { sales: totals.sales / 100, tax: totals.tax / 100, cgst: totals.cgst / 100, sgst: (totals.tax - totals.cgst) / 100,
       count: totals.count, average: totals.count ? totals.sales / 100 / totals.count : 0, orders,
       payments: { Cash: payments.Cash / 100, UPI: payments.UPI / 100, Card: payments.Card / 100, 'Room Folio': payments['Room Folio'] / 100 },
@@ -83,6 +106,8 @@ export class Reports {
         const bucket = hourly.get(key)
         return { label: key + ':00', amount: (bucket?.amount ?? 0) / 100, count: bucket?.count ?? 0 }
       }),
+      usedTables,
+      trendingItems: trending.map(row => ({ ...row, growth: row.priorQty ? (row.qty - row.priorQty) / row.priorQty * 100 : null })),
       items: items.map(row => ({ name: row.name, qty: row.qty, amount: row.cents / 100 })) }
   }
 

@@ -108,6 +108,7 @@ function ZClose({ z, reload, money }: { z: ZState; reload: () => Promise<void>; 
 export default function ReportsPage() {
   const { data, cashier, notify } = usePosStore()
   const today = data?.businessDate ?? ''
+  const [showTrending, setShowTrending] = useState(false)
   const [preset, setPreset] = useState<Preset>('Today')
   const [custom, setCustom] = useState<DateRange>({ from: today, to: today })
   const { from, to } = rangeFor(preset, today, custom)
@@ -210,7 +211,8 @@ export default function ReportsPage() {
     {(tab === 'analytics' || tab === 'audit') && !valid && <p className="caption">Choose a date range of up to 366 days.</p>}
     {error && <p className="panel p-4 text-sm text-red-800" role="alert">{error}</p>}
     {tab === 'analytics' && valid && (analytics?.from === from && analytics.to === to
-      ? <ReportDashboard report={analytics.current} prior={analytics.previous} comparison={comparison} money={money}/>
+      ? <ReportDashboard report={analytics.current} prior={analytics.previous} comparison={comparison} money={money}
+        showTrending={showTrending} setShowTrending={setShowTrending}/>
       : !error && <p className="caption">Loading sales…</p>)}
     {tab === 'close' && (z ? <ZClose z={z} reload={async () => setZ(await window.servexApi.getZReport())} money={money} /> : !error && <p className="caption">Loading drawer figures…</p>)}
     {tab === 'expenses' && <Expenses/>}

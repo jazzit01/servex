@@ -160,3 +160,27 @@ test('mobile license issuer reads the secret and writes a safe run summary', t =
   assert.throws(() => issue(['DEV-8A4F-92B1'], { SERVEX_PRIVATE_KEY: privatePem }), /24-character hexadecimal/)
   assert.throws(() => issue(['--init-keys'], { GITHUB_ACTIONS: 'true' }), /locally/)
 })
+
+test('item growth uses the adjacent period and table turnover counts paid dine-in orders', async t => {
+  const db = await PosDatabase.open(path.join(sandbox(t), 'db'))
+  const service = new FloorService(db)
+  const reports = new Reports(db)
+  function sell(item, qty, tableId, yesterday = false) {
+    const orderId = service.createOrder({ type: tableId === null ? 'parcel' : 'dinein', tableId, items: [{ id: item, quantity: qty }] }, 1)
+    service.settle({ orderId, revision: 0, mode: 'Cash', tendered: 5000, split: { kind: 'none' } }, 1, () => '{}')
+    if (yesterday) db.write("UPDATE orders SET closed_at = datetime(date('now','localtime','-1 day') || ' 12:00:00','utc') WHERE id = ?", [orderId])
+    return orderId
+  }
+  sell(1, 1, null, true)
+  sell(1, 2, 1)
+  sell(2, 1, 1)
+  const voided = sell(1, 1, 2)
+  service.voidReceipt(voided, 1)
+  sell(3, 1, null)
+  const day = reports.day()
+  const result = reports.analytics({ from: day, to: day })
+  assert.deepEqual(result.trendingItems.map(({ id, qty, priorQty, growth }) => [id, qty, priorQty, growth]), [
+    ['menu:1', 2, 1, 100], ['menu:2', 1, 0, null], ['menu:3', 1, 0, null],
+  ])
+  assert.deepEqual(result.usedTables, [{ id: 1, label: 'T-01', zone: 'Ground Floor', count: 2, revenue: 945 }])
+})
